@@ -28,6 +28,13 @@ namespace{
 
 }
 
+//命令结构体，为后续的多段管道做准备
+struct Command{
+    std::vector<std::string>cmd_args;
+    std::optional<std::string>infile,outfile;
+    bool is_append=false;
+};
+
 namespace fs=std::filesystem;
 
 std::optional<fs::path>pre_dir;
@@ -83,13 +90,27 @@ int main(){
             continue;
         }
 
-        
+        //用户输入补空格
+        std::string space_line;
+
+        for(std::size_t i=0;i<line.size();i++){
+            if(line[i]=='>' && i+1<line.size() &&line[i+1]=='>'){
+                space_line+=" >> ";
+                ++i;
+            }else if(line[i]=='>'||line[i]=='<'||line[i]=='|'||line[i]=='&'){
+                space_line+=' ';
+                space_line+=line[i];
+                space_line+=' ';
+            }else{
+                space_line+=line[i];
+            }
+        }
         
         
         if(line.empty())
             continue;
         
-        std::istringstream is(line);
+        std::istringstream is(space_line);
         std::vector<std::string> tokens;
         std::string token;
 
@@ -101,13 +122,12 @@ int main(){
         if(tokens.empty())
             continue;
 
-        //解析重定向
-        std::vector<std::string>cmd_args;
-        std::optional<std::string>infile,outfile;
-
-        bool is_append=false;
-        
+        //解析重定向，管道，后台
+        std::vector<Command> cmds;
+        Command cur_cmd;
+        bool is_background=false;
         const char* syntax_error = nullptr;
+
         const auto is_op=[](const std::string& token) {
             return token=="<"||token==">"||token ==">>"||
                     token =="|"|| token=="&";
@@ -117,17 +137,43 @@ int main(){
             const auto & token=tokens[i];
 
             if(!is_op(token)){
-                cmd_args.push_back(token);
+                cur_cmd.cmd_args.push_back(token);  
                 continue;
             }
 
-            if(i+1==tokens.size()|| is_op(token)){
+            if (token=="&") {
+                syntax_error="background commands are not supported yet";
+                break;
+            }
+            if(token=="|"){
+
+                if(cur_cmd.cmd_args.empty()){
+                    syntax_error="expected a command before '|'";
+                    break;
+                }
+                //这里我只实现重定向两端的功能
+                if(!cmds.empty()&&cur_cmd.infile.has_value()){
+                    syntax_error="input redirection only allowed on first command";
+                    break;
+                }
+
+                if(cur_cmd.outfile.has_value()){
+                    syntax_error="output redirection only allowed on last command";
+                    break;
+                }
+
+                cmds.push_back(std::move(cur_cmd));
+                cur_cmd=Command{};
+                continue;
+            }
+            if(i+1==tokens.size()|| is_op(tokens[i+1])){
                 syntax_error="expected a filename after redirection operator";
                 break;
             }
 
             const bool is_in=token=="<";
-            auto& file=is_in?infile:outfile;
+            auto& file=is_in?cur_cmd.infile:cur_cmd.outfile;
+
             //防止重复重定向
             if(file.has_value()){
                 syntax_error=is_in?"duplicate input redirection":"duplicate output redirection";
@@ -138,25 +184,33 @@ int main(){
 
             //判断是否追加
             if(!is_in)
-                is_append=(token==">>");
+                cur_cmd.is_append=(token==">>");
         }
-        if(syntax_error||cmd_args.empty()){
-            std::cerr<<(syntax_error?syntax_error:"missing command")<<std::endl;
+        if (syntax_error == nullptr) {
+            if (cur_cmd.cmd_args.empty()){
+                 syntax_error="missing command";
+            }else{
+                cmds.push_back(std::move(cur_cmd));
+            }
+        }
+
+        if (syntax_error != nullptr) {
+            std::cerr<<syntax_error<<'\n';
             lstatus=2;
             continue;
         }
 
         //处理内置命令
-        if(cmd_args[0]=="exit")
+        if(cmds.size()==1&&cmds[0].cmd_args[0]=="exit")
             break;
         
-        if(cmd_args[0]=="cd"){
-            if(cmd_args.size()!=2){
+        if(cmds.size()==1&&cmds[0].cmd_args[0]=="cd"){
+            if(cmds[0].cmd_args.size()!=2){
                 std::cerr<<"cd: expected one argument\n";
                 lstatus=2;
                 continue;
             }
-            const bool go_back=tokens[1]=="-";
+            const bool go_back=cmds[0].cmd_args[1]=="-";
 
             if(go_back&&!pre_dir){
                 std::cerr<<"cd: no previous dir\n";
@@ -164,7 +218,7 @@ int main(){
                 continue;
             }
 
-            const fs::path target=go_back?*pre_dir:fs::path(tokens[1]);
+            const fs::path target=go_back?*pre_dir:fs::path(cmds[0].cmd_args[1]);
 
             //关闭异常抛出
             std::error_code ec;
@@ -195,7 +249,7 @@ int main(){
         //构造argv
         std::vector< char*> argv;
 
-        for(std::string &arg:cmd_args)
+        for(std::string &arg:cmds[0].cmd_args)
             argv.push_back(arg.data());
 
         argv.push_back(nullptr);
@@ -232,11 +286,11 @@ int main(){
                 }
 
                 //输入重定向
-                if(infile.has_value()){
-                    int in_fd=open(infile->c_str(),O_RDONLY);
+                if(cmds[0].infile.has_value()){
+                    int in_fd=open(cmds[0].infile->c_str(),O_RDONLY);
 
                     if(in_fd==-1){
-                        std::perror(infile->c_str());
+                        std::perror(cmds[0].infile->c_str());
                         _exit(1);
                     }
 
@@ -251,12 +305,12 @@ int main(){
                 }
 
                 //输出重定向
-                if(outfile.has_value()){
-                    int flags=O_WRONLY|O_CREAT|(is_append?O_APPEND:O_TRUNC);
-                    int out_fd=open(outfile->c_str(),flags,0666);
+                if(cmds[0].outfile.has_value()){
+                    int flags=O_WRONLY|O_CREAT|(cmds[0].is_append?O_APPEND:O_TRUNC);
+                    int out_fd=open(cmds[0].outfile->c_str(),flags,0666);
 
                     if(out_fd==-1){
-                        std::perror(outfile->c_str());
+                        std::perror(cmds[0].outfile->c_str());
                         _exit(1);
                     }
 
@@ -277,7 +331,7 @@ int main(){
                     std::fprintf(
                         stderr,
                         "toysh: %s: %s\n",
-                        cmd_args[0].c_str(),
+                        cmds[0].cmd_args[0].c_str(),
                         std::strerror(exec_error)
                     );
 
@@ -332,5 +386,5 @@ int main(){
             }
         }
     }
-    return 0;
-}
+    return lstatus;
+}   
