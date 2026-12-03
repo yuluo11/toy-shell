@@ -11,6 +11,7 @@
 #include<utility>
 
 #include "toysh/cmd.hpp"
+#include "toysh/parser.hpp"
 
 #include<signal.h>
 #include<sys/types.h>
@@ -143,34 +144,9 @@ int main(){
             continue;
         }
 
-        //用户输入补空格
-        std::string space_line;
-
-        for(std::size_t i=0;i<line.size();i++){
-            if(line[i]=='>' && i+1<line.size() &&line[i+1]=='>'){
-                space_line+=" >> ";
-                ++i;
-            }else if(line[i]=='>'||line[i]=='<'||line[i]=='|'||line[i]=='&'){
-                space_line+=' ';
-                space_line+=line[i];
-                space_line+=' ';
-            }else{
-                space_line+=line[i];
-            }
-        }
         
+        std::vector<std::string> tokens = toysh::tokenize(line);
         
-        if(line.empty())
-            continue;
-        
-        std::istringstream is(space_line);
-        std::vector<std::string> tokens;
-        std::string token;
-
-        //分词
-        for(std::string word;is>>word;)
-            tokens.push_back(std::move(word));
-
         //判空
         if(tokens.empty())
             continue;

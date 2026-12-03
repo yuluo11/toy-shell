@@ -5,7 +5,7 @@
 #include <vector>
 
 //命令结构体，为后续的多段管道做准备
-namespace toysh {
+namespace toysh{
 
 struct Command {
     std::vector<std::string> cmd_args;
