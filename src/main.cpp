@@ -20,7 +20,9 @@
 //这里要考虑可重入问题不能用cont，cerr等
 namespace{
     volatile sig_atomic_t g_terminal_signal = 0;
+    volatile sig_atomic_t g_child_signal = 0;
     
+    //处理SIGINT和SIGQUIT
     void sigsegvHandler(int signal_number) {
         g_terminal_signal = signal_number;
 
@@ -28,6 +30,41 @@ namespace{
         (void)write(STDOUT_FILENO, &newline, 1);
     }
 
+    //处理SIGCHLD
+    void sigchldHandler(int){
+            g_child_signal=1;
+    }
+
+        void reap_background_chlid(){
+            while(1){
+                int chld_status=0;
+
+                pid_t res=waitpid(-1,&chld_status,WNOHANG);
+
+                //成功回收一个子进程
+                if(res>0)
+                    continue;
+
+                //没有可回收子进程
+                if(res==0)
+                    break;
+
+                //waitpid被打断
+                if(res==-1&&errno==EINTR)
+                    continue;
+                
+                //没有子进程
+                if(res==-1&&errno==ECHILD)
+                    break;
+                
+                if(res==-1){
+                    std::perror("waitpid");
+                    break;
+                }
+            }
+
+            g_child_signal=0;   
+        }
 }
 
 //命令结构体，为后续的多段管道做准备
@@ -64,14 +101,31 @@ int main(){
         return 1;
     }
 
+    struct sigaction csa={0};
+    csa.sa_handler=sigchldHandler;
+    csa.sa_flags=SA_NOCLDSTOP;
+    if (sigemptyset(&csa.sa_mask)==-1){
+        std::perror("sigemptyset");
+        return 1;
+    }
+
+    if (sigaction(SIGCHLD, &csa, nullptr)==-1){
+        std::perror("sigaction(SIGCHLD)");
+        return 1;
+    }
+
     while(1){
-        std::cout<<"toysh>"<<std::flush;
+
+        if(g_child_signal!=0)
+            reap_background_chlid();
+
+        std::cout<<"toysh> "<<std::flush;
         std::string line;
 
         if(!getline(std::cin,line)){
 
             //这里ctrl+c可能会终止getline，此时要清除iostream状态码
-            if (g_terminal_signal != 0) {
+            if (g_terminal_signal!=0||g_child_signal!=0) {
                 std::cin.clear();
                 g_terminal_signal = 0;
                 continue;
@@ -144,8 +198,14 @@ int main(){
             }
 
             if (token=="&") {
-                syntax_error="background commands are not supported yet";
-                break;
+                //&只能出现在整条命令最后
+                if(i!=tokens.size()-1){
+                    syntax_error="'&' must appear at the end";
+                    break;
+                }
+
+                is_background=true;
+                continue;
             }
             if(token=="|"){
 
@@ -188,6 +248,7 @@ int main(){
             if(!is_in)
                 cur_cmd.is_append=(token==">>");
         }
+
         if (syntax_error == nullptr) {
             if (cur_cmd.cmd_args.empty()){
                  syntax_error="missing command";
@@ -396,6 +457,13 @@ int main(){
                 close(pipes[j][1]);
             }
 
+            //如果有后台，父进程不用等待，直接回到shell主循环
+            if(is_background&&all_ok){
+                lstatus=0;
+                g_terminal_signal=0;
+                continue;
+            }
+
             //等待所有子进程结束
             for(std::size_t i=0; i<pids.size();i++){
                 int cstatus=0;
@@ -539,6 +607,11 @@ int main(){
             default:{
                 // 父进程分支。
                 // fork() 在父进程中返回子进程的 PID，必定大于 0。
+
+                if(is_background){
+                    lstatus=0;
+                    break;
+                }
 
                 int cstatus=0;
                 bool succ=false;
