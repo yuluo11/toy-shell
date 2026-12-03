@@ -10,6 +10,8 @@
 #include<array>
 #include<utility>
 
+#include "toysh/cmd.hpp"
+
 #include<signal.h>
 #include<sys/types.h>
 #include<sys/wait.h>
@@ -67,12 +69,7 @@ namespace{
         }
 }
 
-//命令结构体，为后续的多段管道做准备
-struct Command{
-    std::vector<std::string>cmd_args;
-    std::optional<std::string>infile,outfile;
-    bool is_append=false;
-};
+
 
 namespace fs=std::filesystem;
 
@@ -179,8 +176,8 @@ int main(){
             continue;
 
         //解析重定向，管道，后台
-        std::vector<Command> cmds;
-        Command cur_cmd;
+        std::vector<toysh::Command> cmds;
+        toysh::Command cur_cmd;
         bool is_background=false;
         const char* syntax_error = nullptr;
 
@@ -225,7 +222,7 @@ int main(){
                 }
 
                 cmds.push_back(std::move(cur_cmd));
-                cur_cmd=Command{};
+                cur_cmd=toysh::Command{};
                 continue;
             }
             if(i+1==tokens.size()|| is_op(tokens[i+1])){
