@@ -12,6 +12,7 @@
 
 #include "toysh/cmd.hpp"
 #include "toysh/parser.hpp"
+#include "toysh/sig_handler.hpp"
 
 
 #include<signal.h>
@@ -19,59 +20,6 @@
 #include<sys/wait.h>
 #include<unistd.h>
 #include<fcntl.h>
-
-
-//这里要考虑可重入问题不能用cont，cerr等
-namespace{
-    volatile sig_atomic_t g_terminal_signal = 0;
-    volatile sig_atomic_t g_child_signal = 0;
-    
-    //处理SIGINT和SIGQUIT
-    void sigsegvHandler(int signal_number) {
-        g_terminal_signal = signal_number;
-
-        const char newline = '\n';
-        (void)write(STDOUT_FILENO, &newline, 1);
-    }
-
-    //处理SIGCHLD
-    void sigchldHandler(int){
-            g_child_signal=1;
-    }
-
-        void reap_background_chlid(){
-            while(1){
-                int chld_status=0;
-
-                pid_t res=waitpid(-1,&chld_status,WNOHANG);
-
-                //成功回收一个子进程
-                if(res>0)
-                    continue;
-
-                //没有可回收子进程
-                if(res==0)
-                    break;
-
-                //waitpid被打断
-                if(res==-1&&errno==EINTR)
-                    continue;
-                
-                //没有子进程
-                if(res==-1&&errno==ECHILD)
-                    break;
-                
-                if(res==-1){
-                    std::perror("waitpid");
-                    break;
-                }
-            }
-
-            g_child_signal=0;   
-        }
-}
-
-
 
 namespace fs=std::filesystem;
 
@@ -82,7 +30,7 @@ int lstatus=0;
 //这里没有用argc，argv是因为我这是简易版shell没有-c -p这些功能，只需要简单的交互
 int main(){ 
     struct sigaction sa={0};
-    sa.sa_handler=sigsegvHandler;
+    sa.sa_handler=toysh::sigsegvHandler;
     sa.sa_flags=0;
     
     if(sigemptyset(&sa.sa_mask)==-1){
@@ -101,7 +49,7 @@ int main(){
     }
 
     struct sigaction csa={0};
-    csa.sa_handler=sigchldHandler;
+    csa.sa_handler=toysh::sigchldHandler;
     csa.sa_flags=SA_NOCLDSTOP;
     if (sigemptyset(&csa.sa_mask)==-1){
         std::perror("sigemptyset");
@@ -115,8 +63,8 @@ int main(){
 
     while(1){
 
-        if(g_child_signal!=0)
-            reap_background_chlid();
+        if(toysh::g_child_signal!=0)
+            toysh::reap_background_chlid();
 
         std::cout<<"toysh> "<<std::flush;
         std::string line;
@@ -124,9 +72,9 @@ int main(){
         if(!getline(std::cin,line)){
 
             //这里ctrl+c可能会终止getline，此时要清除iostream状态码
-            if (g_terminal_signal!=0||g_child_signal!=0) {
+            if (toysh::g_terminal_signal!=0||toysh::g_child_signal!=0) {
                 std::cin.clear();
-                g_terminal_signal = 0;
+                toysh::g_terminal_signal = 0;
                 continue;
             }
             
@@ -140,8 +88,8 @@ int main(){
         }
         
 
-        if (g_terminal_signal != 0) {
-            g_terminal_signal = 0;
+        if (toysh::g_terminal_signal != 0) {
+            toysh::g_terminal_signal = 0;
             continue;
         }
 
@@ -195,7 +143,7 @@ int main(){
                 continue;
             }
 
-            if(chdir(target .c_str())==-1){
+            if(chdir(target.c_str())==-1){
                 std::perror("cd");
                 lstatus=1;
                 continue;
@@ -362,7 +310,7 @@ int main(){
             //如果有后台，父进程不用等待，直接回到shell主循环
             if(is_background&&all_ok){
                 lstatus=0;
-                g_terminal_signal=0;
+                toysh::g_terminal_signal=0;
                 continue;
             }
 
@@ -401,7 +349,7 @@ int main(){
                 }
             }
 
-            g_terminal_signal = 0;
+            toysh::g_terminal_signal = 0;
             continue;
         }
         //整体逻辑和创建一个进程逻辑一样
@@ -547,6 +495,7 @@ int main(){
                     }
                 }
 
+                toysh::g_terminal_signal = 0;
                 break;
             }
         }

@@ -8,6 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(toysh
     src/main.cpp
     src/parser.cpp
+    src/sig_handler.cpp
 )
 
 target_include_directories(toysh
