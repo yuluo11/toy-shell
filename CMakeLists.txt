@@ -9,6 +9,7 @@ add_executable(toysh
     src/main.cpp
     src/parser.cpp
     src/sig_handler.cpp
+    src/exec.cpp
 )
 
 target_include_directories(toysh
