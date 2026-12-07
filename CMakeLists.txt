@@ -13,6 +13,7 @@ add_executable(toysh
     src/builtin.cpp
     src/lexer.cpp
     src/jobs.cpp
+    src/shell.cpp
 )
 
 target_include_directories(toysh
