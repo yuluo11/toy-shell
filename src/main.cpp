@@ -10,6 +10,7 @@
 #include<array>
 #include<utility>
 
+#include "toysh/jobs.hpp"
 #include "toysh/lexer.hpp"
 #include "toysh/cmd.hpp"
 #include "toysh/parser.hpp"
