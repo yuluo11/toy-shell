@@ -10,6 +10,7 @@ add_executable(toysh
     src/parser.cpp
     src/sig_handler.cpp
     src/exec.cpp
+    src/builtin.cpp
 )
 
 target_include_directories(toysh

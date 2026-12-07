@@ -14,7 +14,7 @@ namespace toysh{
 
     volatile sig_atomic_t g_terminal_signal=0;
     volatile sig_atomic_t g_child_signal=0;
-    
+
     void sigsegvHandler(int signal_number) {
         g_terminal_signal = signal_number;
 
@@ -50,7 +50,7 @@ namespace toysh{
                 break;
                 
             if(res==-1){
-                std::perror("waitpid");
+                std::perror("waitpid\n");
                 break;
             }
         }

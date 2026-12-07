@@ -33,7 +33,7 @@ namespace toysh {
         switch(pid){
             case -1:{
             // fork 失败
-            std::perror("toysh: fork");
+            std::perror("fork\n");
             lstatus=1;
             return;
         }
@@ -45,17 +45,17 @@ namespace toysh {
                 da.sa_flags=0;
 
                 if(sigemptyset(&da.sa_mask)==-1) {
-                    std::perror("sigemptyset");
+                    std::perror("sigemptyset\n");
                     _exit(126);
                 }
 
                 if(sigaction(SIGINT,&da,nullptr)==-1) {
-                    std::perror("sigaction(SIGINT)");
+                    std::perror("sigaction(SIGINT)\n");
                     _exit(126);
                 }
 
                 if(sigaction(SIGQUIT,&da,nullptr)==-1) {
-                    std::perror("sigaction(SIGQUIT)");
+                    std::perror("sigaction(SIGQUIT)\n");
                     _exit(126);
                 }
 
@@ -70,7 +70,7 @@ namespace toysh {
 
                     if(in_fd!=STDIN_FILENO){
                         if(dup2(in_fd,STDIN_FILENO)==-1){
-                            std::perror("dup2");
+                            std::perror("dup2\n");
                             close(in_fd);
                             _exit(1);
                         }
@@ -90,7 +90,7 @@ namespace toysh {
 
                     if(out_fd!=STDOUT_FILENO){
                         if(dup2(out_fd,STDOUT_FILENO)==-1){
-                            std::perror("dup2");
+                            std::perror("dup2\n");
                             close(out_fd);
                             _exit(1);
 
@@ -145,7 +145,7 @@ namespace toysh {
                     }
 
                     if(result==-1){
-                        std::perror("waitpid");
+                        std::perror("waitpid\n");
                         lstatus=1;
                         break;
                     }
@@ -179,7 +179,7 @@ namespace toysh {
             //创建n-1个管道
             for(std::size_t i=0;i<n-1;i++){
                 if(pipe(pipes[i].data())==-1){
-                    std::perror("pipe");
+                    std::perror("pipe\n");
                     
                     for(std::size_t j=0;j<i;j++){
                         close(pipes[j][0]);
@@ -222,13 +222,13 @@ namespace toysh {
                         if(sigemptyset(&da.sa_mask)==-1 ||
                             sigaction(SIGINT,&da,nullptr)==-1 ||
                             sigaction(SIGQUIT,&da,nullptr)==-1){
-                            std::perror("sigaction");
+                            std::perror("sigaction\n");
                             _exit(126);
                         }
 
                         if(i > 0){
                             if(dup2(pipes[i-1][0], STDIN_FILENO)==-1){
-                                std::perror("dup2");
+                                std::perror("dup2\n");
                                 _exit(1);
                             }
                         }
@@ -236,7 +236,7 @@ namespace toysh {
                         // 接上当前管道的写端（非最后一条命令）
                         if(i<n-1){
                             if(dup2(pipes[i][1], STDOUT_FILENO)==-1){
-                                std::perror("dup2");
+                                std::perror("dup2\n");
                                 _exit(1);
                             }
                         }
@@ -256,7 +256,7 @@ namespace toysh {
                             }
                             if(in_fd!=STDIN_FILENO){
                                 if(dup2(in_fd,STDIN_FILENO)==-1){
-                                    std::perror("dup2");
+                                    std::perror("dup2\n");
                                     close(in_fd);
                                     _exit(1);
                                 }
@@ -274,7 +274,7 @@ namespace toysh {
                             }
                             if(out_fd!=STDOUT_FILENO){
                                 if(dup2(out_fd,STDOUT_FILENO)==-1){
-                                    std::perror("dup2");
+                                    std::perror("dup2\n");
                                     close(out_fd);
                                     _exit(1);
                                 }
@@ -299,7 +299,7 @@ namespace toysh {
                     }
 
                     case -1:{
-                        std::perror("fork");
+                        std::perror("fork\n");
                         all_ok=false;
                         lstatus=1;
                         break;
@@ -342,7 +342,7 @@ namespace toysh {
                         continue;
                     }
                     if(result==-1){
-                        std::perror("waitpid");
+                        std::perror("waitpid\n");
                         lstatus = 1;
                         break;
                     }

@@ -14,6 +14,7 @@
 #include "toysh/parser.hpp"
 #include "toysh/sig_handler.hpp"
 #include "toysh/exec.hpp"
+#include "toysh/builtin.hpp"
 
 
 #include<signal.h>
@@ -115,50 +116,15 @@ int main(){
         }
 
         //处理内置命令
-        if(cmds.size()==1&&cmds[0].cmd_args[0]=="exit")
+        int builtin_result =toysh::handle_builtin(cmds, pre_dir, lstatus);
+
+        if (builtin_result == 2)
             break;
-        
-        if(cmds.size()==1&&cmds[0].cmd_args[0]=="cd"){
-            if(cmds[0].cmd_args.size()!=2){
-                std::cerr<<"cd: expected one argument\n";
-                lstatus=2;
-                continue;
-            }
-            const bool go_back=cmds[0].cmd_args[1]=="-";
 
-            if(go_back&&!pre_dir){
-                std::cerr<<"cd: no previous dir\n";
-                lstatus=1;
-                continue;
-            }
 
-            const fs::path target=go_back?*pre_dir:fs::path(cmds[0].cmd_args[1]);
-
-            //关闭异常抛出
-            std::error_code ec;
-            const fs::path cur_dir=fs::current_path(ec);
-
-            if(ec){
-                std::cerr<<"cd cannot get current dir\n";
-                lstatus=1;
-                continue;
-            }
-
-            if(chdir(target.c_str())==-1){
-                std::perror("cd");
-                lstatus=1;
-                continue;
-            }
-
-            pre_dir=cur_dir;
-            lstatus=0;
-
-            if (go_back) {
-            std::cout << target.string() << '\n';
-            }
-
+        if (builtin_result == 1)
             continue;
-        }
+
 
         if (cmds.size() > 1) {
             toysh::exec_pipeline(cmds, is_background, lstatus);
