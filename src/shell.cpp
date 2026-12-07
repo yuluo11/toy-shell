@@ -1,6 +1,8 @@
 #include "toysh/shell.hpp"
 
+#include <cstdlib>
 #include <cstdio>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -56,7 +58,25 @@ namespace toysh{
             if(toysh::g_child_signal!=0)
                 toysh::reap_background_chlid();
 
-            std::cout<<"toysh> "<<std::flush;
+            std::error_code cwd_error;
+            const std::filesystem::path cwd = std::filesystem::current_path(cwd_error);
+            std::string prompt_cwd = "toysh";
+            if (!cwd_error) {
+                prompt_cwd = cwd.string();
+                const char* home_env = std::getenv("HOME");
+                if (home_env != nullptr) {
+                    const std::string home(home_env);
+                    if (prompt_cwd == home) {
+                        prompt_cwd = "~";
+                    } else if (!home.empty() &&
+                               prompt_cwd.size() > home.size() &&
+                               prompt_cwd.compare(0, home.size(), home) == 0 &&
+                               prompt_cwd[home.size()] == '/') {
+                        prompt_cwd = "~" + prompt_cwd.substr(home.size());
+                    }
+                }
+            }
+            std::cout<<prompt_cwd<<" $ "<<std::flush;
             std::string line;
 
             if(!getline(std::cin,line)){
