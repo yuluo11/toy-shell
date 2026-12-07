@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace toysh{
-    std::vector<std::string> tokenize(const std::string& line);
 
     void parse_tokens(
     const std::vector<std::string>& tokens,

@@ -10,6 +10,7 @@
 #include<array>
 #include<utility>
 
+#include "toysh/lexer.hpp"
 #include "toysh/cmd.hpp"
 #include "toysh/parser.hpp"
 #include "toysh/sig_handler.hpp"

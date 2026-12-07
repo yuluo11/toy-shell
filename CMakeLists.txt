@@ -11,6 +11,7 @@ add_executable(toysh
     src/sig_handler.cpp
     src/exec.cpp
     src/builtin.cpp
+    src/lexer.cpp
 )
 
 target_include_directories(toysh
